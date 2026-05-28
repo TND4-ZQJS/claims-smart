@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InsuFlow | Claim Document Portal</title>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        
+        :root {
+            --accent: #0071e3;
+            --bg: #f5f5f7;
+            --surface: #ffffff;
+            --text-primary: #1d1d1f;
+            --text-secondary: #515154;
+            --border: rgba(0, 0, 0, 0.08);
+            --radius-md: 14px;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text-primary);
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+            -webkit-font-smoothing: antialiased;
+            padding: 40px 20px;
+        }
+
+        .container {
+            max-width: 500px;
+            margin: 0 auto;
+        }
+
+        .card {
+            background: var(--surface);
+            border-radius: var(--radius-md);
+            padding: 28px;
+            border: 1px solid rgba(0,0,0,0.04);
+            box-shadow: 0 4px 24px rgba(0,0,0,0.04);
+        }
+
+        h1 {
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 6px;
+            letter-spacing: -0.01em;
+        }
+
+        p.subtitle {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 24px;
+            line-height: 1.4;
+        }
+
+        /* Checklist Styling */
+        .doc-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-bottom: 28px;
+        }
+
+        .doc-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 14px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background 0.15s, border-color 0.15s;
+        }
+
+        .doc-item:hover {
+            background: #fafafa;
+        }
+
+        .doc-item input[type="checkbox"] {
+            margin-top: 3px;
+            width: 16px;
+            height: 16px;
+            accent-color: var(--accent);
+        }
+
+        .doc-details {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .doc-name {
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .doc-desc {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        /* Custom Action Button */
+        .btn-share {
+            width: 100%;
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 14px;
+            font-size: 15px;
+            font-weight: 500;
+            border-radius: 10px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: opacity 0.15s;
+        }
+
+        .btn-share:hover { opacity: 0.9; }
+        
+        /* Client Mode UI Adjustments */
+        .client-header {
+            display: none;
+            text-align: center;
+            margin-bottom: 20px;
+            color: #34c759;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        body.mode-client .agent-only { display: none; }
+        body.mode-client .client-header { display: block; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- This header only appears for the client opening the shared link -->
+    <div class="client-header" id="clientHeader">
+        📋 Customized Requirements Checklist from Your Advisor
+    </div>
+
+    <div class="card">
+        <h1 id="mainTitle">Claim Documentation</h1>
+        <p class="subtitle" id="mainDesc">Select the necessary items below to generate an instant secure sharing link for your client.</p>
+        
+        <div class="doc-list" id="documentContainer">
+            <!-- Dynamic items populate here -->
+        </div>
+
+        <button class="btn-share agent-only" onclick="generateAndShare()">
+            <span>🔗</span> One-Click Share List
+        </button>
+    </div>
+</div>
+
+<script>
+    // Master data bank of standard claims items
+    const claimsDocuments = [
+        { id: "md_01", name: "Attending Physician's Statement (APS)", desc: "Must be completed and signed by the primary specialist." },
+        { id: "md_02", name: "Clinical/Laboratory Test Results", desc: "Biopsy, histopathology, MRI, or CT scan reports confirming diagnosis." },
+        { id: "md_03", name: "Original Final Hospital Bills", desc: "Itemized summaries showing detailed medical item breakdowns." },
+        { id: "md_04", name: "Official Payment Receipts", desc: "Proof of cash, credit card, or insurance payout clearance." },
+        { id: "md_05", name: "Certified True Copy of NRIC/Passport", desc: "Required for identity verification across policy records." }
+    ];
+
+    // Initialize Page
+    document.addEventListener("DOMContentLoaded", () => {
+        const urlParams = new URLSearchParams(window.location.search);
+        const sharedData = urlParams.get("req");
+
+        if (sharedData) {
+            // CLIENT MODE: Decode layout from URL parameter
+            try {
+                document.body.classList.add("mode-client");
+                document.getElementById("mainTitle").textContent = "Your Claim Checklist";
+                document.getElementById("mainDesc").textContent = "Please prepare the requested items below. You can check them off as you gather them.";
+                
+                const requestedIds = JSON.parse(atob(sharedData));
+                const filteredDocs = claimsDocuments.filter(d => requestedIds.includes(d.id));
+                renderChecklist(filteredDocs, true);
+            } catch (e) {
+                console.error("Invalid sharing link data parameters.", e);
+                renderChecklist(claimsDocuments, false);
+            }
+        } else {
+            // AGENT MODE: Show full picker options
+            renderChecklist(claimsDocuments, false);
+        }
+    });
+
+    // Helper to draw checklist elements out cleanly
+    function renderChecklist(items, isClientMode) {
+        const container = document.getElementById("documentContainer");
+        container.innerHTML = "";
+        
+        items.forEach(doc => {
+            const div = document.createElement("div");
+            div.className = "doc-item";
+            // If client clicks anywhere on the row, let them toggle completion visually
+            if(isClientMode) {
+                div.addEventListener("click", () => {
+                    const chk = div.querySelector('input');
+                    chk.checked = !chk.checked;
+                });
+            }
+
+            div.innerHTML = `
+                <input type="checkbox" id="${doc.id}" ${isClientMode ? "" : "checked"}>
+                <div class="doc-details">
+                    <span class="doc-name">${doc.name}</span>
+                    <span class="doc-desc">${doc.desc}</span>
+                </div>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    // Agent Sharing Logic Execution Engine
+    function generateAndShare() {
+        // Find which items the agent left checked
+        const selectedIds = [];
+        claimsDocuments.forEach(doc => {
+            const chk = document.getElementById(doc.id);
+            if (chk && chk.checked) {
+                selectedIds.push(doc.id);
+            }
+        });
+
+        if (selectedIds.length === 0) {
+            alert("Please pick at least one document to share.");
+            return;
+        }
+
+        // Encode requested array data parameters safely cleanly into base64 payload
+        const payload = btoa(JSON.stringify(selectedIds));
+        const shareUrl = `${window.location.origin}${window.location.pathname}?req=${payload}`;
+
+        // Fire Native Browser Mobile Share System Framework
+        if (navigator.share) {
+            navigator.share({
+                title: 'InsuFlow Document Checklist',
+                text: 'Hi! Please review this customized list of documents needed to process your claim application:',
+                url: shareUrl
+            }).catch(err => console.log("Shared attempt trace logged: ", err));
+        } else {
+            // Desktop fallback: copy link directly to clipboard
+            navigator.clipboard.writeText(shareUrl).then(() => {
+                alert("📋 Share Link Copied to Clipboard! You can now send it via WhatsApp or email.");
+            });
+        }
+    }
+</script>
+</body>
+</html>
